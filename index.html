@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PLA — Reference Implementation</title>
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --surface-subtle: #efede6;
+      --border: #ddd9ce;
+      --border-strong: #c7c2b4;
+      --text: #1c1d1f;
+      --text-muted: #5f6368;
+      --accent: #2c6e63;
+      --accent-soft: #e6f2ef;
+      --primary-edge: #3e5c52;
+      --secondary-edge: #3b6f96;
+      --response-edge: #4e6bc4;
+      --feedback-edge: #7c5ea8;
+      --error-edge: #b93c3c;
+      --bypass-edge: #6f7c46;
+      --radius: 10px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Header Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface-subtle);
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-pill:hover { border-color: var(--border-strong); }
+    .toggle-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--surface-subtle); }
+
+    /* Subheader: Example info + live metrics */
+    .subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 8px 16px;
+      background: #fbfaf7;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .example-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-width: 580px;
+    }
+
+    .example-meta h1 {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .example-meta p {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .metrics-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .metric-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+    }
+
+    .metric-label { color: var(--text-muted); }
+    .metric-val { font-family: var(--font-mono); font-weight: 700; }
+    .metric-good { color: #1f7a4c; }
+    .metric-warn { color: #b93c3c; }
+    .metric-arrow { color: var(--text-muted); font-size: 10px; }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: row;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .workspace.stack-vertical {
+      flex-direction: column;
+    }
+
+    .pane {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background-color: var(--bg);
+      background-image: radial-gradient(#d5d1c6 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .pane + .pane {
+      border-left: 2px solid var(--border-strong);
+    }
+
+    .workspace.stack-vertical .pane + .pane {
+      border-left: none;
+      border-top: 2px solid var(--border-strong);
+    }
+
+    .pane-tag {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 5;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+      font-size: 11.5px;
+      font-weight: 700;
+      backdrop-filter: blur(4px);
+    }
+
+    .pane-tag .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .pane-tag.after .dot { background: #1f7a4c; }
+    .pane-tag.before .dot { background: #c4513b; }
+    .pane-tag.elk .dot { background: #c27d1a; }
+
+    .pane-status {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .svg-host {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      user-select: none;
+    }
+    .svg-host:active { cursor: grabbing; }
+
+    /* Footer Legend + Inspector */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 18px;
+      height: 2.5px;
+      border-radius: 2px;
+    }
+    .legend-swatch.dashed {
+      background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px);
+      height: 2px;
+    }
+    .legend-swatch.dotted {
+      background: repeating-linear-gradient(90deg, currentColor 0 2.5px, transparent 2.5px 5.5px);
+      height: 2px;
+    }
+
+    .inspector {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 560px;
+    }
+
+    /* SVG element styling */
+    .pla-node { cursor: pointer; transition: opacity 0.15s ease; }
+    .pla-edge { cursor: pointer; transition: opacity 0.15s ease; }
+    .dimmed { opacity: 0.18 !important; }
+    .highlighted path.edge-line { stroke-width: 2.6 !important; }
+    .highlighted rect.node-box { stroke-width: 2.2 !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">PLA</div>
+        <div>
+          <div class="brand-title">PLA</div>
+          <div class="brand-sub">Semantic Layered + Octilinear (90°/45°) Reference Implementation</div>
+        </div>
+      </div>
+
+      <div class="tabs" id="exampleTabs" role="tablist" aria-label="Domain examples"></div>
+
+      <div class="controls">
+        <div class="tabs" id="viewTabs" role="tablist" aria-label="View mode">
+          <button class="tab-btn active" data-view="compare-raw">PLA vs Raw</button>
+          <button class="tab-btn" data-view="compare-elk">PLA vs ELK</button>
+          <button class="tab-btn" data-view="after">PLA Only</button>
+        </div>
+
+        <div class="tabs" id="dirTabs" role="tablist" aria-label="Flow direction">
+          <button class="tab-btn active" data-dir="LR" title="Flow Left to Right">Left → Right</button>
+          <button class="tab-btn" data-dir="TB" title="Flow Top to Bottom">Top → Bottom</button>
+        </div>
+
+        <button class="toggle-pill active" id="btnSemantics" title="Toggle semantic hints (roles, groups, edge kinds) vs pure topology">
+          <span>Semantics: ON</span>
+        </button>
+        <button class="toggle-pill" id="btnGuides" title="Show PLA column/row grid guides">
+          <span>Grid Guides</span>
+        </button>
+
+        <button class="icon-btn" id="btnZoomOut" title="Zoom out">−</button>
+        <button class="icon-btn" id="btnFit" title="Fit diagram to viewport">Fit</button>
+        <button class="icon-btn" id="btnZoomIn" title="Zoom in">+</button>
+      </div>
+    </header>
+
+    <section class="subbar">
+      <div class="example-meta">
+        <h1 id="exTitle">Loading...</h1>
+        <p id="exDesc"></p>
+      </div>
+      <div class="metrics-strip" id="metricsStrip"></div>
+    </section>
+
+    <main class="workspace" id="workspace"></main>
+
+    <footer class="footer">
+      <div class="legend">
+        <span class="legend-item">
+          <span class="legend-swatch" style="background: var(--primary-edge);"></span>
+          Primary flow
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch dashed" style="color: var(--secondary-edge);"></span>
+          Secondary / Async
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch dotted" style="color: var(--response-edge);"></span>
+          Response (paired rail)
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch dashed" style="color: #c48216;"></span>
+          Mixed OK / Error
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch dashed" style="color: var(--feedback-edge);"></span>
+          Feedback loop
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch dashed" style="color: var(--error-edge);"></span>
+          Error / Escalation
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch" style="background: var(--bypass-edge);"></span>
+          Express bypass
+        </span>
+      </div>
+      <div class="inspector" id="inspector">Hover any box or edge to inspect semantic hints & routing · Drag to pan · Scroll to zoom</div>
+    </footer>
+  </div>
+
+  <!-- Classic scripts: works over file:// or HTTP -->
+  <script src="./pla.js"></script>
+  <script src="./examples/software-architecture.js"></script>
+  <script src="./examples/machine-production.js"></script>
+  <script src="./examples/hospital-er-workflow.js"></script>
+  <script src="./examples/pla-pipeline.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const ELK_CDN_URL = 'https://cdn.jsdelivr.net/npm/elkjs@0.12.2/lib/elk.bundled.js';
+      const examples = window.PLA_EXAMPLES || [];
+
+      const state = {
+        exampleIndex: 0,
+        viewMode: 'compare-raw', // 'compare-raw' | 'compare-elk' | 'after'
+        direction: 'LR',         // 'LR' (Left->Right) | 'TB' (Top->Bottom)
+        useSemantics: true,
+        showGuides: false,
+        panZooms: new Map(),     // paneId -> { tx, ty, scale }
+        elkCache: new Map(),     // key -> layout result
+        renderSeq: 0,
+      };
+
+      let elkInstance = null;
+      let elkLoadPromise = null;
+
+      function stripMd(s) {
+        return String(s || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/`(.*?)`/g, '$1');
+      }
+
+      function wrapLine(text, maxPx, charPx) {
+        const maxChars = Math.max(8, Math.floor(maxPx / charPx));
+        if (text.length <= maxChars) return [text];
+        const words = text.split(/\s+/);
+        const lines = [];
+        let cur = '';
+        for (const w of words) {
+          if (!cur) cur = w;
+          else if (cur.length + 1 + w.length <= maxChars) cur += ' ' + w;
+          else { lines.push(cur); cur = w; }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      }
+
+      // On-demand ELK loader: avoids network requests unless PLA vs ELK is clicked
+      // and never hangs if offline (resets promise on error so retries work).
+      function ensureElk() {
+        if (typeof window.ELK === 'function') {
+          if (!elkInstance) elkInstance = new window.ELK();
+          return Promise.resolve(elkInstance);
+        }
+        if (elkLoadPromise) return elkLoadPromise;
+        elkLoadPromise = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = ELK_CDN_URL;
+          script.async = true;
+          script.onload = () => {
+            if (typeof window.ELK === 'function') {
+              elkInstance = new window.ELK();
+              resolve(elkInstance);
+            } else {
+              elkLoadPromise = null;
+              reject(new Error('ELK global not found after script load.'));
+            }
+          };
+          script.onerror = () => {
+            script.remove();
+            elkLoadPromise = null;
+            reject(new Error('Could not load elkjs from CDN.'));
+          };
+          document.head.appendChild(script);
+        });
+        return elkLoadPromise;
+      }
+
+      async function runElkLayout(ex, direction, useSemantics) {
+        const key = `${ex.id}:${direction}:${useSemantics}`;
+        if (state.elkCache.has(key)) return state.elkCache.get(key);
+
+        const elk = await ensureElk();
+        const t0 = performance.now();
+        const raw = window.PLA.buildRawLayout(ex);
+        const nodeMap = new Map(raw.nodes.map(n => [n.id, n]));
+        const edgeMap = new Map(raw.edges.map(e => [e.id, e]));
+
+        const elkGraph = {
+          id: 'root',
+          layoutOptions: Object.assign({
+            'elk.algorithm': 'layered',
+            'elk.direction': direction === 'TB' ? 'DOWN' : 'RIGHT',
+            'elk.edgeRouting': 'ORTHOGONAL',
+            'elk.padding': '[top=40,left=40,bottom=40,right=40]',
+            'elk.spacing.nodeNode': '55',
+            'elk.layered.spacing.nodeNodeBetweenLayers': '90',
+            'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+            'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+            'elk.edgeLabels.placement': 'CENTER',
+          }, useSemantics ? { 'elk.partitioning.activate': 'true' } : {}),
+          children: raw.nodes.map(n => Object.assign({
+            id: n.id,
+            width: n.width,
+            height: n.height,
+          }, useSemantics ? {
+            layoutOptions: {
+              'elk.partitioning.partition':
+                n.role === 'entry' ? '0' : n.role === 'sink' ? '2' : '1',
+            },
+          } : {})),
+          edges: raw.edges.map(e => Object.assign({
+            id: e.id,
+            sources: [e.source],
+            targets: [e.target],
+          }, e.labelPos ? {
+            labels: [{ text: e.text || '', width: e.labelPos.width, height: e.labelPos.height }],
+          } : {})),
+        };
+
+        const res = await elk.layout(elkGraph);
+        const nodes = (res.children || []).map(c => Object.assign({}, nodeMap.get(c.id), {
+          x: c.x,
+          y: c.y,
+          width: c.width,
+          height: c.height,
+        }));
+        const edges = (res.edges || []).map(e => {
+          const orig = edgeMap.get(e.id);
+          const pts = (e.sections || []).flatMap(s => [s.startPoint, ...(s.bendPoints || []), s.endPoint]);
+          const lbl = e.labels && e.labels[0];
+          return Object.assign({}, orig, {
+            routeType: 'elk-orthogonal',
+            points: pts,
+            labelPos: lbl
+              ? { x: lbl.x + lbl.width / 2, y: lbl.y + lbl.height / 2, width: lbl.width, height: lbl.height }
+              : null,
+          });
+        });
+
+        const out = { nodes, edges };
+        out.metrics = window.PLA.analyzeLayout(out);
+        out.bounds = out.metrics.bounds;
+        out.elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
+        state.elkCache.set(key, out);
+        return out;
+      }
+
+      // Host-viewer visual presets. PLA itself only consumes layout roles (entry/hub/process/auxiliary/sink);
+      // visual categories and custom badges live on the host example objects (node.visual) and are joined by ID.
+      const NODE_STYLES = {
+        entry:     { fill: '#e6f5f1', stroke: '#3f8c7a', badgeBg: '#d0ece5', badgeText: '#1d5e50', badge: 'ENTRY', dash: '4 3', rx: 22 },
+        hub:       { fill: '#edf6fc', stroke: '#3f7ea8', badgeBg: '#d9ecfa', badgeText: '#21577a', badge: 'HUB', dash: '', rx: 12 },
+        process:   { fill: '#ffffff', stroke: '#9aa0a6', badgeBg: '#f0f1f3', badgeText: '#495057', badge: 'PROCESS', dash: '', rx: 10 },
+        store:     { fill: '#f3f8ef', stroke: '#5c8d58', badgeBg: '#e2f0db', badgeText: '#2f612b', badge: 'STORE', dash: '', rx: 10 },
+        auxiliary: { fill: '#fdf8ee', stroke: '#c78c3a', badgeBg: '#faeccf', badgeText: '#855312', badge: 'AUXILIARY', dash: '4 3', rx: 10 },
+        sink:      { fill: '#f8f3fc', stroke: '#7f5ca8', badgeBg: '#ece0f7', badgeText: '#533378', badge: 'SINK', dash: '', rx: 10 },
+      };
+
+      // Host-viewer edge visual presets (host edge.visual.style overrides default kind palette, e.g. "mixed").
+      const EDGE_STYLES = {
+        primary:   { stroke: '#3e5c52', dash: '', width: 1.75, pillBg: '#ffffff', pillBorder: '#b6c7c0', pillText: '#243a33' },
+        secondary: { stroke: '#3b6f96', dash: '6 4', width: 1.65, pillBg: '#f4f9fd', pillBorder: '#9ec0db', pillText: '#224a68' },
+        response:  { stroke: '#4e6bc4', dash: '2.5 3.5', width: 1.65, pillBg: '#f3f6ff', pillBorder: '#aebfe8', pillText: '#2c4180' },
+        mixed:     { stroke: '#c48216', dash: '4 3', width: 1.7, pillBg: '#fff8e6', pillBorder: '#e2bc6b', pillText: '#7c4d08' },
+        feedback:  { stroke: '#7c5ea8', dash: '6 3 2 3', width: 1.6, pillBg: '#f8f4fd', pillBorder: '#c4b0e0', pillText: '#4d3373' },
+        error:     { stroke: '#b93c3c', dash: '5 4', width: 1.7, pillBg: '#fff3f3', pillBorder: '#e2a3a3', pillText: '#8c2323' },
+        bypass:    { stroke: '#6f7c46', dash: '', width: 1.65, pillBg: '#f8faf1', pillBorder: '#bec999', pillText: '#475227' },
+      };
+
+      function svgEl(tag, attrs, text) {
+        const el = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+          for (const [k, v] of Object.entries(attrs)) {
+            if (v !== undefined && v !== null && v !== '') el.setAttribute(k, String(v));
+          }
+        }
+        if (text !== undefined) el.textContent = text;
+        return el;
+      }
+
+      // Compute segment intersections so we can draw clean subtle jump-bridges on crossings
+      function findEdgeCrossingsOnSegment(edges, edgeIdx, segIdx) {
+        const e = edges[edgeIdx];
+        const a1 = e.points[segIdx], a2 = e.points[segIdx + 1];
+        const dx = a2.x - a1.x, dy = a2.y - a1.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 16) return [];
+
+        const hits = [];
+        for (let j = 0; j < edgeIdx; j++) {
+          const o = edges[j];
+          const opts = o.points || [];
+          for (let k = 0; k < opts.length - 1; k++) {
+            const b1 = opts[k], b2 = opts[k + 1];
+            const denom = (a2.x - a1.x) * (b2.y - b1.y) - (a2.y - a1.y) * (b2.x - b1.x);
+            if (Math.abs(denom) < 1e-6) continue;
+            const t = ((b1.x - a1.x) * (b2.y - b1.y) - (b1.y - a1.y) * (b2.x - b1.x)) / denom;
+            const u = ((b1.x - a1.x) * (a2.y - a1.y) - (b1.y - a1.y) * (a2.x - a1.x)) / denom;
+            const oLen = Math.hypot(b2.x - b1.x, b2.y - b1.y);
+            const distA = t * len, distB = u * oLen;
+            if (distA > 8 && distA < len - 8 && distB > 8 && distB < oLen - 8) {
+              hits.push({ t, x: a1.x + dx * t, y: a1.y + dy * t });
+            }
+          }
+        }
+        hits.sort((p, q) => p.t - q.t);
+        return hits;
+      }
+
+      // Build SVG path with tiny rounded bends (r=6) and optional jump-arcs at crossings
+      function buildEdgePathD(edges, edgeIdx) {
+        const pts = edges[edgeIdx].points || [];
+        if (pts.length < 2) return '';
+        let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+        const R = 7;
+
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p1 = pts[i];
+          const p2 = pts[i + 1];
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const len = Math.hypot(dx, dy);
+          if (len < 0.5) continue;
+          const ux = dx / len, uy = dy / len;
+
+          const trimStart = i > 0 ? Math.min(R, len * 0.35) : 0;
+          const trimEnd = i < pts.length - 2 ? Math.min(R, len * 0.35) : 0;
+
+          const sx = p1.x + ux * trimStart;
+          const sy = p1.y + uy * trimStart;
+          const ex = p2.x - ux * trimEnd;
+          const ey = p2.y - uy * trimEnd;
+
+          if (i > 0) {
+            d += ` Q ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} ${sx.toFixed(1)} ${sy.toFixed(1)}`;
+          }
+
+          // Insert subtle crossing jump arcs
+          const hits = findEdgeCrossingsOnSegment(edges, edgeIdx, i);
+          const bridgeR = 5.5;
+          let curDist = trimStart;
+          for (const h of hits) {
+            const dist = h.t * len;
+            if (dist - bridgeR <= curDist + 2 || dist + bridgeR >= len - trimEnd - 2) continue;
+            const bx1 = p1.x + ux * (dist - bridgeR);
+            const by1 = p1.y + uy * (dist - bridgeR);
+            const bx2 = p1.x + ux * (dist + bridgeR);
+            const by2 = p1.y + uy * (dist + bridgeR);
+            d += ` L ${bx1.toFixed(1)} ${by1.toFixed(1)}`;
+            d += ` A ${bridgeR} ${bridgeR} 0 0 1 ${bx2.toFixed(1)} ${by2.toFixed(1)}`;
+            curDist = dist + bridgeR;
+          }
+
+          d += ` L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+        }
+        return d;
+      }
+
+      function renderDiagramIntoPane(paneEl, paneId, layoutData, isAfter, ex) {
+        const host = paneEl.querySelector('.svg-host');
+        host.innerHTML = '';
+
+        // Join PLA's layout geometry back to the host example's own visual styling by ID
+        const nodeVisualById = new Map(((ex && ex.nodes) || []).map(n => [n.id, n.visual || null]));
+        const edgeVisualById = new Map(((ex && ex.edges) || []).map(e => [e.id, e.visual || null]));
+
+        const svg = svgEl('svg', { width: '100%', height: '100%' });
+        const defs = svgEl('defs');
+
+        // Crisp arrow markers per edge kind
+        for (const [kind, st] of Object.entries(EDGE_STYLES)) {
+          const marker = svgEl('marker', {
+            id: `arrow-${paneId}-${kind}`,
+            viewBox: '0 0 10 10',
+            refX: '8.5',
+            refY: '5',
+            markerWidth: '6.5',
+            markerHeight: '6.5',
+            orient: 'auto-start-reverse',
+          });
+          marker.appendChild(svgEl('path', { d: 'M 1 1.5 L 9 5 L 1 8.5 z', fill: st.stroke }));
+          defs.appendChild(marker);
+        }
+        svg.appendChild(defs);
+
+        const viewport = svgEl('g', { class: 'viewport' });
+        svg.appendChild(viewport);
+
+        // Optional grid & corridor guides
+        if (state.showGuides && isAfter && layoutData.guides) {
+          const gGuides = svgEl('g', { opacity: '0.55' });
+          const b = layoutData.bounds;
+          const isTB = layoutData.guides.direction === 'TB';
+          if (isTB) {
+            for (const rg of layoutData.guides.rows) {
+              gGuides.appendChild(svgEl('rect', {
+                x: b.x + 10, y: rg.top, width: b.width - 20, height: rg.bottom - rg.top,
+                fill: '#2c6e63', 'fill-opacity': '0.04', stroke: '#2c6e63', 'stroke-opacity': '0.18',
+                'stroke-dasharray': '4 4', rx: 6,
+              }));
+              gGuides.appendChild(svgEl('text', {
+                x: b.x + 18, y: rg.center + 3, fill: '#2c6e63',
+                'font-size': '9.5', 'font-weight': '700', 'font-family': 'var(--font-mono)',
+              }, rg.label || `RANK ${rg.row}`));
+            }
+            for (const cg of layoutData.guides.columns) {
+              gGuides.appendChild(svgEl('line', {
+                x1: cg.center, y1: b.y + 12, x2: cg.center, y2: b.y + b.height - 12,
+                stroke: '#3b6f96', 'stroke-opacity': '0.25', 'stroke-dasharray': '3 5',
+              }));
+              gGuides.appendChild(svgEl('text', {
+                x: cg.center, y: b.y + 24, 'text-anchor': 'middle',
+                fill: '#3b6f96', 'font-size': '9.5', 'font-weight': '700', 'font-family': 'var(--font-mono)',
+              }, cg.label || `L${cg.col}`));
+            }
+          } else {
+            for (const cg of layoutData.guides.columns) {
+              gGuides.appendChild(svgEl('rect', {
+                x: cg.left, y: b.y + 10, width: cg.right - cg.left, height: b.height - 20,
+                fill: '#2c6e63', 'fill-opacity': '0.04', stroke: '#2c6e63', 'stroke-opacity': '0.18',
+                'stroke-dasharray': '4 4', rx: 6,
+              }));
+              gGuides.appendChild(svgEl('text', {
+                x: cg.center, y: b.y + 24, 'text-anchor': 'middle',
+                fill: '#2c6e63', 'font-size': '10', 'font-weight': '700', 'font-family': 'var(--font-mono)',
+              }, cg.label || `COL ${cg.col}`));
+            }
+            for (const rg of layoutData.guides.rows) {
+              gGuides.appendChild(svgEl('line', {
+                x1: b.x + 12, y1: rg.center, x2: b.x + b.width - 12, y2: rg.center,
+                stroke: '#3b6f96', 'stroke-opacity': '0.25', 'stroke-dasharray': '3 5',
+              }));
+              gGuides.appendChild(svgEl('text', {
+                x: b.x + 18, y: rg.center - 5, fill: '#3b6f96',
+                'font-size': '9.5', 'font-weight': '700', 'font-family': 'var(--font-mono)',
+              }, rg.label || `R${rg.row}`));
+            }
+          }
+          viewport.appendChild(gGuides);
+        }
+
+        const edgeLayer = svgEl('g', { class: 'edges-layer' });
+        const nodeLayer = svgEl('g', { class: 'nodes-layer' });
+        const labelLayer = svgEl('g', { class: 'labels-layer' });
+        viewport.appendChild(edgeLayer);
+        viewport.appendChild(nodeLayer);
+        viewport.appendChild(labelLayer);
+
+        // Render edges
+        const edges = layoutData.edges || [];
+        edges.forEach((e, idx) => {
+          const ev = edgeVisualById.get(e.id);
+          const edgeStyle = (ev && ev.style && EDGE_STYLES[ev.style])
+            ? ev.style
+            : (EDGE_STYLES[e.kind] ? e.kind : 'primary');
+          const st = EDGE_STYLES[edgeStyle];
+          const g = svgEl('g', {
+            class: 'pla-edge',
+            'data-edge-id': e.id,
+            'data-source': e.source,
+            'data-target': e.target,
+          });
+
+          const d = buildEdgePathD(edges, idx);
+          // Invisible wider hit area for easy hovering
+          g.appendChild(svgEl('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 12 }));
+          g.appendChild(svgEl('path', {
+            class: 'edge-line',
+            d,
+            fill: 'none',
+            stroke: st.stroke,
+            'stroke-width': st.width,
+            'stroke-dasharray': st.dash,
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+            'marker-end': `url(#arrow-${paneId}-${edgeStyle})`,
+          }));
+
+          g.addEventListener('mouseenter', () => highlightEdge(svg, e, ev));
+          g.addEventListener('mouseleave', () => clearHighlight(svg));
+          edgeLayer.appendChild(g);
+
+          // Render label pill on dedicated top layer so labels are always crisp
+          const edgeText = e.text || '';
+          if (edgeText && e.labelPos) {
+            const lg = svgEl('g', {
+              class: 'pla-edge pla-label',
+              'data-edge-id': e.id,
+              'data-source': e.source,
+              'data-target': e.target,
+            });
+            const { x, y, width, height } = e.labelPos;
+            lg.appendChild(svgEl('rect', {
+              x: x - width / 2,
+              y: y - height / 2,
+              width,
+              height,
+              rx: height / 2,
+              fill: st.pillBg,
+              stroke: st.pillBorder,
+              'stroke-width': 1.15,
+            }));
+            lg.appendChild(svgEl('text', {
+              x,
+              y: y + 3.8,
+              'text-anchor': 'middle',
+              fill: st.pillText,
+              'font-size': '10.8',
+              'font-weight': '600',
+            }, stripMd(edgeText)));
+            lg.addEventListener('mouseenter', () => highlightEdge(svg, e, ev));
+            lg.addEventListener('mouseleave', () => clearHighlight(svg));
+            labelLayer.appendChild(lg);
+          }
+        });
+
+        // Render nodes
+        for (const n of (layoutData.nodes || [])) {
+          const nv = nodeVisualById.get(n.id);
+          const role = (isAfter && !state.useSemantics) ? 'process' : (n.role || 'process');
+          const visualStyle = (isAfter && !state.useSemantics)
+            ? 'process'
+            : ((nv && nv.style) || role);
+          const rs = NODE_STYLES[visualStyle] || NODE_STYLES.process;
+          const badgeText = (isAfter && !state.useSemantics)
+            ? rs.badge
+            : ((nv && nv.badge) || rs.badge);
+          const g = svgEl('g', {
+            class: 'pla-node',
+            'data-node-id': n.id,
+          });
+
+          // Subtle soft elevation shadow
+          g.appendChild(svgEl('rect', {
+            x: n.x + 1,
+            y: n.y + 2,
+            width: n.width,
+            height: n.height,
+            rx: rs.rx,
+            fill: 'rgba(28, 29, 31, 0.05)',
+          }));
+
+          g.appendChild(svgEl('rect', {
+            class: 'node-box',
+            x: n.x,
+            y: n.y,
+            width: n.width,
+            height: n.height,
+            rx: rs.rx,
+            fill: rs.fill,
+            stroke: rs.stroke,
+            'stroke-width': 1.35,
+            'stroke-dasharray': rs.dash,
+          }));
+
+          // Parse generic `text` (plain text or light pre-processed markdown) with word wrapping
+          const rawLines = String(n.text || n.id).split('\n').map(l => l.trim()).filter(Boolean);
+          const wrappedLines = [];
+          rawLines.forEach((line, i) => {
+            const isBold = /^\*\*[^*]+\*\*$/.test(line) || i === 0;
+            const clean = stripMd(line);
+            const chunks = wrapLine(clean, n.width - 24, isBold ? 7.6 : 6.2);
+            for (const c of chunks) wrappedLines.push({ content: c, isBold });
+          });
+
+          if (role === 'entry' && wrappedLines.length === 1) {
+            g.appendChild(svgEl('text', {
+              x: n.x + n.width / 2,
+              y: n.y + n.height / 2 + 4.5,
+              'text-anchor': 'middle',
+              fill: '#183d35',
+              'font-size': '13',
+              'font-weight': '700',
+            }, wrappedLines[0].content));
+          } else {
+            // Visual badge pill at top (host meta.badge overrides default role badge)
+            const badgeW = Math.min(n.width - 20, badgeText.length * 6.2 + 16);
+            g.appendChild(svgEl('rect', {
+              x: n.x + (n.width - badgeW) / 2,
+              y: n.y + 9,
+              width: badgeW,
+              height: 16,
+              rx: 8,
+              fill: rs.badgeBg,
+            }));
+            g.appendChild(svgEl('text', {
+              x: n.x + n.width / 2,
+              y: n.y + 20.5,
+              'text-anchor': 'middle',
+              fill: rs.badgeText,
+              'font-size': '8.8',
+              'font-weight': '700',
+              'letter-spacing': '0.05em',
+            }, badgeText));
+
+            const startY = wrappedLines.length > 1 ? 41 : 46;
+            const lineStep = wrappedLines.length > 2 ? 15 : 17;
+            wrappedLines.forEach((line, idx) => {
+              g.appendChild(svgEl('text', {
+                x: n.x + n.width / 2,
+                y: n.y + startY + idx * lineStep,
+                'text-anchor': 'middle',
+                fill: line.isBold ? '#1c1d1f' : '#5f6368',
+                'font-size': line.isBold ? '12.2' : '10.4',
+                'font-weight': line.isBold ? '700' : '500',
+              }, line.content));
+            });
+          }
+
+          g.addEventListener('mouseenter', () => highlightNode(svg, n, edges, nv));
+          g.addEventListener('mouseleave', () => clearHighlight(svg));
+          nodeLayer.appendChild(g);
+        }
+
+        host.appendChild(svg);
+        setupPanZoom(svg, viewport, paneId, layoutData.bounds);
+      }
+
+      function setInspector(text) {
+        document.getElementById('inspector').textContent = text;
+      }
+
+      function highlightNode(svg, node, edges, visual) {
+        const connectedEdges = new Set();
+        const connectedNodes = new Set([node.id]);
+        for (const e of edges) {
+          if (e.source === node.id || e.target === node.id) {
+            connectedEdges.add(e.id);
+            connectedNodes.add(e.source);
+            connectedNodes.add(e.target);
+          }
+        }
+        svg.querySelectorAll('.pla-node').forEach(el => {
+          const id = el.getAttribute('data-node-id');
+          el.classList.toggle('dimmed', !connectedNodes.has(id));
+          el.classList.toggle('highlighted', id === node.id);
+        });
+        svg.querySelectorAll('.pla-edge').forEach(el => {
+          const id = el.getAttribute('data-edge-id');
+          el.classList.toggle('dimmed', !connectedEdges.has(id));
+          el.classList.toggle('highlighted', connectedEdges.has(id));
+        });
+        const gridPos = node.col !== undefined ? ` · grid=(col ${node.col}, row ${node.row})` : '';
+        const visualTag = visual && (visual.badge || visual.style)
+          ? ` · visual=${visual.badge || visual.style}`
+          : '';
+        const title = String(node.text || node.id).split('\n')[0].replace(/\*\*(.*?)\*\*/g, '$1');
+        setInspector(
+          `NODE "${title}" · role=${node.role || 'process'}${visualTag} · group=${node.group || 'none'}${gridPos}`
+        );
+      }
+
+      function highlightEdge(svg, edge, visual) {
+        svg.querySelectorAll('.pla-node').forEach(el => {
+          const id = el.getAttribute('data-node-id');
+          el.classList.toggle('dimmed', id !== edge.source && id !== edge.target);
+          el.classList.toggle('highlighted', id === edge.source || id === edge.target);
+        });
+        svg.querySelectorAll('.pla-edge').forEach(el => {
+          const id = el.getAttribute('data-edge-id');
+          el.classList.toggle('dimmed', id !== edge.id);
+          el.classList.toggle('highlighted', id === edge.id);
+        });
+        const rt = edge.routeType ? ` · route=${edge.routeType}` : '';
+        const visualTag = visual && visual.style ? ` · visual=${visual.style}` : '';
+        setInspector(
+          `EDGE "${edge.text || edge.id}" (${edge.source} → ${edge.target}) · kind=${edge.kind || 'primary'}${visualTag}${rt}`
+        );
+      }
+
+      function clearHighlight(svg) {
+        svg.querySelectorAll('.dimmed, .highlighted').forEach(el => {
+          el.classList.remove('dimmed', 'highlighted');
+        });
+        setInspector('Hover any box or edge to inspect semantic hints & routing · Drag to pan · Scroll to zoom');
+      }
+
+      function applyTransform(viewport, pz) {
+        viewport.setAttribute('transform', `translate(${pz.tx.toFixed(1)}, ${pz.ty.toFixed(1)}) scale(${pz.scale.toFixed(4)})`);
+      }
+
+      function fitBounds(svg, viewport, paneId, bounds) {
+        const rect = svg.getBoundingClientRect();
+        const vw = Math.max(200, rect.width);
+        const vh = Math.max(160, rect.height);
+        const pad = 26;
+        const scale = Math.min((vw - pad * 2) / Math.max(1, bounds.width), (vh - pad * 2) / Math.max(1, bounds.height), 1.15);
+        const tx = (vw - bounds.width * scale) / 2 - bounds.x * scale;
+        const ty = (vh - bounds.height * scale) / 2 - bounds.y * scale;
+        const pz = { tx, ty, scale };
+        state.panZooms.set(paneId, { pz, svg, viewport, bounds });
+        applyTransform(viewport, pz);
+      }
+
+      function setupPanZoom(svg, viewport, paneId, bounds) {
+        fitBounds(svg, viewport, paneId, bounds);
+
+        let dragging = false;
+        let lastX = 0, lastY = 0;
+
+        svg.addEventListener('pointerdown', ev => {
+          if (ev.button !== 0) return;
+          dragging = true;
+          lastX = ev.clientX;
+          lastY = ev.clientY;
+          svg.setPointerCapture(ev.pointerId);
+        });
+
+        svg.addEventListener('pointermove', ev => {
+          if (!dragging) return;
+          const entry = state.panZooms.get(paneId);
+          if (!entry) return;
+          entry.pz.tx += ev.clientX - lastX;
+          entry.pz.ty += ev.clientY - lastY;
+          lastX = ev.clientX;
+          lastY = ev.clientY;
+          applyTransform(viewport, entry.pz);
+        });
+
+        svg.addEventListener('pointerup', () => { dragging = false; });
+        svg.addEventListener('pointercancel', () => { dragging = false; });
+
+        svg.addEventListener('wheel', ev => {
+          ev.preventDefault();
+          const entry = state.panZooms.get(paneId);
+          if (!entry) return;
+          const rect = svg.getBoundingClientRect();
+          const mx = ev.clientX - rect.left;
+          const my = ev.clientY - rect.top;
+          const factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+          const nextScale = Math.max(0.15, Math.min(3.0, entry.pz.scale * factor));
+          const ratio = nextScale / entry.pz.scale;
+          entry.pz.tx = mx - (mx - entry.pz.tx) * ratio;
+          entry.pz.ty = my - (my - entry.pz.ty) * ratio;
+          entry.pz.scale = nextScale;
+          applyTransform(viewport, entry.pz);
+        }, { passive: false });
+      }
+
+      function renderMetrics(baselineLayout, afterLayout, baselineKind) {
+        const bm = baselineLayout ? baselineLayout.metrics : null;
+        const am = afterLayout.metrics;
+        const strip = document.getElementById('metricsStrip');
+
+        const fmtPair = (bVal, aVal, lowerIsBetter = true) => {
+          if (bm == null) return `<span class="metric-val metric-good">${aVal}</span>`;
+          const aCls = lowerIsBetter ? (aVal <= bVal ? 'metric-good' : 'metric-warn') : 'metric-good';
+          const bCls = baselineKind === 'raw' && bVal > 0 ? 'metric-warn' : '';
+          return `<span class="metric-val ${bCls}">${bVal}</span><span class="metric-arrow">→</span><span class="metric-val ${aCls}">${aVal}</span>`;
+        };
+
+        const chips = [
+          { label: 'Crossings', html: fmtPair(bm && bm.edgeCrossings, am.edgeCrossings) },
+          { label: 'Box Piercings', html: fmtPair(bm && bm.boxPiercings, am.boxPiercings) },
+          { label: 'Label Collisions', html: fmtPair(bm && bm.labelCollisions, am.labelCollisions) },
+        ];
+
+        if (baselineKind === 'elk' && bm) {
+          const bSize = `${Math.round(bm.bounds.width)}×${Math.round(bm.bounds.height)}`;
+          const aSize = `${Math.round(am.bounds.width)}×${Math.round(am.bounds.height)}`;
+          chips.push({
+            label: 'Footprint',
+            html: `<span class="metric-val">${bSize}</span><span class="metric-arrow">→</span><span class="metric-val metric-good">${aSize}</span>`,
+          });
+        } else {
+          chips.push({
+            label: '90°/45° Angles',
+            html: `<span class="metric-val metric-good">${am.octilinearPct}%</span>`,
+          });
+        }
+
+        chips.push({
+          label: 'Layout',
+          html: `<span class="metric-val">#${afterLayout.hash}</span> <span class="metric-label">(${afterLayout.elapsedMs}ms)</span>`,
+        });
+
+        strip.innerHTML = chips
+          .map(c => `<div class="metric-chip"><span class="metric-label">${c.label}:</span>${c.html}</div>`)
+          .join('');
+      }
+
+      function renderAll() {
+        const ex = examples[state.exampleIndex];
+        if (!ex) return;
+        const seq = ++state.renderSeq;
+
+        document.getElementById('exTitle').textContent = `${ex.domain} — ${ex.title}`;
+        document.getElementById('exDesc').textContent = ex.showcase
+          ? `${ex.description} (Illustrative showcase — not a real-world procedure.)`
+          : ex.description;
+
+        const beforeLayout = state.viewMode === 'compare-elk' ? null : window.PLA.buildRawLayout(ex);
+        const afterLayout = window.PLA.layout(ex, {
+          useSemantics: state.useSemantics,
+          direction: state.direction,
+        });
+
+        const ws = document.getElementById('workspace');
+        ws.innerHTML = '';
+        const isCompare = state.viewMode === 'compare-raw' || state.viewMode === 'compare-elk';
+        // Stack top/bottom for horizontal (Left->Right) flows; side-by-side for vertical (Top->Bottom) flows
+        ws.classList.toggle('stack-vertical', isCompare && state.direction === 'LR');
+        state.panZooms.clear();
+
+        const pendingRenders = [];
+        function queuePane(paneId, tagClass, tagText, layoutData, isAfter) {
+          const pane = document.createElement('div');
+          pane.className = 'pane';
+          pane.innerHTML = `
+            <div class="pane-tag ${tagClass}">
+              <span class="dot"></span>
+              <span>${tagText}</span>
+            </div>
+            <div class="svg-host"></div>
+          `;
+          ws.appendChild(pane);
+          pendingRenders.push(() => renderDiagramIntoPane(pane, paneId, layoutData, isAfter, ex));
+          return pane;
+        }
+
+        const dirLabel = state.direction === 'TB' ? 'Top → Bottom' : 'Left → Right';
+        const semLabel = state.useSemantics ? 'Semantic + Octilinear' : 'Topology-Only';
+
+        if (state.viewMode === 'after') {
+          renderMetrics(beforeLayout, afterLayout, 'raw');
+          queuePane('after', 'after', `PLA (${dirLabel} · ${semLabel})`, afterLayout, true);
+          for (const fn of pendingRenders) fn();
+        } else if (state.viewMode === 'compare-raw') {
+          renderMetrics(beforeLayout, afterLayout, 'raw');
+          queuePane('before', 'before', 'Before — Raw Initial Positions', beforeLayout, false);
+          queuePane('after', 'after', `After — PLA (${dirLabel} · ${semLabel})`, afterLayout, true);
+          for (const fn of pendingRenders) fn();
+        } else if (state.viewMode === 'compare-elk') {
+          renderMetrics(null, afterLayout, 'elk');
+          const elkPane = document.createElement('div');
+          elkPane.className = 'pane';
+          const elkModeLabel = state.useSemantics ? 'Layered + Partitioning' : 'Layered (Default)';
+          elkPane.innerHTML = `
+            <div class="pane-tag elk">
+              <span class="dot"></span>
+              <span>Baseline — ELK (${dirLabel} · ${elkModeLabel})</span>
+            </div>
+            <div class="pane-status">Computing ELK Layered layout…</div>
+            <div class="svg-host" style="display:none;"></div>
+          `;
+          ws.appendChild(elkPane);
+          queuePane('after', 'after', `PLA (${dirLabel} · ${semLabel})`, afterLayout, true);
+          for (const fn of pendingRenders) fn();
+
+          runElkLayout(ex, state.direction, state.useSemantics)
+            .then(elkLayout => {
+              if (seq !== state.renderSeq) return;
+              const statusEl = elkPane.querySelector('.pane-status');
+              const hostEl = elkPane.querySelector('.svg-host');
+              if (statusEl) statusEl.remove();
+              if (hostEl) hostEl.style.display = '';
+              renderMetrics(elkLayout, afterLayout, 'elk');
+              renderDiagramIntoPane(elkPane, 'elk', elkLayout, false, ex);
+            })
+            .catch(err => {
+              if (seq !== state.renderSeq) return;
+              const statusEl = elkPane.querySelector('.pane-status');
+              if (statusEl) {
+                statusEl.textContent = `ELK Layered unavailable offline (${err.message}). PLA continues to work locally without external dependencies.`;
+              }
+            });
+        }
+      }
+
+      function initUI() {
+        const tabs = document.getElementById('exampleTabs');
+        tabs.innerHTML = '';
+        examples.forEach((ex, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 'tab-btn' + (idx === state.exampleIndex ? ' active' : '');
+          btn.textContent = ex.domain;
+          btn.addEventListener('click', () => {
+            state.exampleIndex = idx;
+            tabs.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+            renderAll();
+          });
+          tabs.appendChild(btn);
+        });
+
+        document.querySelectorAll('#viewTabs .tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.viewMode = btn.getAttribute('data-view');
+            document.querySelectorAll('#viewTabs .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll('#dirTabs .tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.direction = btn.getAttribute('data-dir');
+            document.querySelectorAll('#dirTabs .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+            renderAll();
+          });
+        });
+
+        const btnSem = document.getElementById('btnSemantics');
+        btnSem.addEventListener('click', () => {
+          state.useSemantics = !state.useSemantics;
+          btnSem.classList.toggle('active', state.useSemantics);
+          btnSem.querySelector('span').textContent = state.useSemantics ? 'Semantics: ON' : 'Semantics: OFF';
+          renderAll();
+        });
+
+        const btnGuides = document.getElementById('btnGuides');
+        btnGuides.addEventListener('click', () => {
+          state.showGuides = !state.showGuides;
+          btnGuides.classList.toggle('active', state.showGuides);
+          renderAll();
+        });
+
+        document.getElementById('btnFit').addEventListener('click', () => {
+          for (const [paneId, entry] of state.panZooms.entries()) {
+            fitBounds(entry.svg, entry.viewport, paneId, entry.bounds);
+          }
+        });
+
+        function zoomAll(factor) {
+          for (const entry of state.panZooms.values()) {
+            const rect = entry.svg.getBoundingClientRect();
+            const cx = rect.width / 2, cy = rect.height / 2;
+            const nextScale = Math.max(0.15, Math.min(3.0, entry.pz.scale * factor));
+            const ratio = nextScale / entry.pz.scale;
+            entry.pz.tx = cx - (cx - entry.pz.tx) * ratio;
+            entry.pz.ty = cy - (cy - entry.pz.ty) * ratio;
+            entry.pz.scale = nextScale;
+            applyTransform(entry.viewport, entry.pz);
+          }
+        }
+
+        document.getElementById('btnZoomIn').addEventListener('click', () => zoomAll(1.2));
+        document.getElementById('btnZoomOut').addEventListener('click', () => zoomAll(1 / 1.2));
+
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            for (const [paneId, entry] of state.panZooms.entries()) {
+              fitBounds(entry.svg, entry.viewport, paneId, entry.bounds);
+            }
+          }, 80);
+        });
+
+        renderAll();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initUI);
+      } else {
+        initUI();
+      }
+    })();
+  </script>
+</body>
+</html>

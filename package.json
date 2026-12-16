@@ -1,0 +1,29 @@
+{
+  "name": "pla",
+  "version": "0.1.0",
+  "description": "Semantic-aware layered schematic layout algorithm with octilinear (90°/45°) routing.",
+  "license": "MIT",
+  "main": "./pla.js",
+  "module": "./pla.mjs",
+  "types": "./pla.d.ts",
+  "exports": {
+    ".": {
+      "types": "./pla.d.ts",
+      "import": "./pla.mjs",
+      "require": "./pla.js"
+    }
+  },
+  "files": [
+    "pla.js",
+    "pla.mjs",
+    "pla.d.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/p-jahn/pla.git"
+  },
+  "homepage": "https://p-jahn.github.io/pla/"
+}
